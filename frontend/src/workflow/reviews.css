@@ -1,0 +1,248 @@
+.workflow.specsync-review {
+  gap: clamp(18px, 2.4vw, 29px);
+}
+
+.workflow.specsync-review :is(.specsync-review-overview, .specsync-change-status, .specsync-change-queue, .specsync-change-diff) {
+  padding: clamp(18px, 2.4vw, 30px);
+  gap: 22px;
+}
+
+.workflow.specsync-review :is(.specsync-review-overview, .specsync-change-status) {
+  border-color: var(--glass-border, var(--line));
+  background: var(--glass-strong, var(--panel));
+}
+
+.specsync-review-file {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.specsync-review-file > div {
+  min-width: 0;
+}
+
+.workflow.specsync-review :is(.specsync-review-file h2, .specsync-review-detail-heading h2) {
+  font-size: clamp(1.1rem, 1.5vw, 1.32rem);
+  letter-spacing: -.025em;
+}
+
+.specsync-review-metrics,
+.specsync-change-metadata {
+  display: grid;
+  margin: 0;
+  padding-block-start: 20px;
+  gap: 16px;
+  border-block-start: 1px solid var(--line);
+}
+
+.specsync-review-metrics {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.specsync-change-metadata {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+}
+
+.specsync-review-metrics > div,
+.specsync-change-metadata > div {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.specsync-review-metrics dt,
+.specsync-change-metadata dt {
+  color: var(--muted);
+  font-size: .82rem;
+}
+
+.specsync-review-metrics dd,
+.specsync-change-metadata dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.specsync-review-metrics dd {
+  color: var(--text);
+  font-size: clamp(1.4rem, 2.8vw, 2.2rem);
+  line-height: 1.16;
+  letter-spacing: -.05em;
+}
+
+.workflow.specsync-review .wf-review-tabs {
+  width: fit-content;
+  max-width: 100%;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--glass-border, var(--line));
+  border-radius: 22px;
+  background: var(--glass, var(--surface));
+}
+
+.workflow.specsync-review .wf-review-tabs button {
+  min-height: 38px;
+  padding-inline: clamp(10px, 1.5vw, 16px);
+  border: 1px solid transparent;
+  border-radius: 18px;
+}
+
+.workflow.specsync-review .wf-review-tabs button[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--accent) 26%, transparent);
+  background: var(--accent-soft);
+}
+
+.workflow.specsync-review .wf-review-tabs button span {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--panel-2, var(--surface));
+  color: var(--muted);
+}
+
+.workflow.specsync-review .wf-review-tabs button[aria-pressed="true"] span {
+  background: var(--glass-strong, var(--surface));
+  color: var(--accent);
+}
+
+.workflow.specsync-review .wf-review-grid {
+  grid-template-columns: minmax(175px, 16rem) minmax(0, 1fr);
+  gap: clamp(12px, 1.7vw, 22px);
+}
+
+.workflow.specsync-review .wf-review-list > .wf-draft-list {
+  max-block-size: min(53vh, 33rem);
+  min-width: 0;
+  overflow: auto;
+  padding: 3px;
+  margin: -3px;
+  scrollbar-width: thin;
+}
+
+.workflow.specsync-review .wf-review-list .wf-draft-list button {
+  min-height: 58px;
+  border-color: transparent;
+  border-radius: 12px;
+  padding: 11px 13px;
+  background: color-mix(in srgb, var(--panel-2, var(--surface)) 46%, transparent);
+  transition: background-color .16s ease, border-color .16s ease;
+}
+
+.workflow.specsync-review .wf-review-list .wf-draft-list button:hover {
+  border-color: var(--glass-border, var(--line));
+  background: var(--glass-strong, var(--surface));
+}
+
+.workflow.specsync-review .wf-review-list .wf-draft-list button[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--accent) 46%, transparent);
+  background: var(--accent-soft);
+}
+
+.specsync-review-locator {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: .76rem;
+  color: var(--muted);
+}
+
+.workflow.specsync-review .specsync-review-detail-heading {
+  padding-block-end: 17px;
+  border-block-end: 1px solid var(--line);
+}
+
+.workflow.specsync-review .specsync-review-evidence > summary {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.workflow.specsync-review :is(.wf-claim, .wf-issue) {
+  border-color: var(--line);
+  background: color-mix(in srgb, var(--panel-2, var(--surface)) 42%, transparent);
+}
+
+.workflow.specsync-review .wf-claim-grid {
+  gap: 12px;
+}
+
+.workflow.specsync-review .specsync-change-diff .wf-diff {
+  min-width: 37rem;
+}
+
+.workflow.specsync-review .specsync-change-diff .wf-scroll:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.workflow.specsync-review .specsync-change-diff .wf-diff th,
+.workflow.specsync-review .specsync-change-diff .wf-diff td {
+  vertical-align: top;
+}
+
+.workflow.specsync-review .specsync-change-diff .wf-scroll {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.workflow.specsync-review .specsync-change-diff .specsync-change-before {
+  color: var(--muted);
+}
+
+.workflow.specsync-review .specsync-change-diff .specsync-change-proposal {
+  background: color-mix(in srgb, var(--accent-soft) 58%, transparent);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.specsync-change-missing-source {
+  padding-block-start: 7px;
+  font-size: .8rem;
+}
+
+.workflow.specsync-review .specsync-change-conflict {
+  display: flex;
+  align-items: start;
+  gap: 9px;
+}
+
+.specsync-change-conflict svg {
+  flex: none;
+  margin-block-start: 2px;
+}
+
+.workflow.specsync-review .specsync-change-actions {
+  border-inline-start: 3px solid var(--accent);
+}
+
+.specsync-review-split .specsync-split-primary {
+  container: specsync-review-pane / inline-size;
+}
+
+@container specsync-review-pane (width < 550px) {
+  .workflow.specsync-review .specsync-review-split .wf-review-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workflow.specsync-review .wf-review-list > .wf-draft-list {
+    max-block-size: 17rem;
+  }
+}
+
+@media (max-width: 680px) {
+  .specsync-review-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workflow.specsync-review .wf-review-list .wf-draft-list button {
+    transition: none;
+  }
+}

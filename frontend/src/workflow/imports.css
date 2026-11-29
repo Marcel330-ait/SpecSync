@@ -1,0 +1,32 @@
+.ops-imports .wf-heading > :first-child {
+  flex: 1 1 18rem;
+  min-inline-size: 0;
+}
+
+.ops-imports .wf-queue-file {
+  flex: 1 1 12rem;
+  min-inline-size: 0;
+}
+
+.ops-imports .wf-queue-file strong span {
+  color: inherit;
+  font-size: inherit;
+}
+
+.ops-imports .wf-import-history {
+  min-inline-size: 35rem;
+  table-layout: fixed;
+}
+
+.wf-import-history th:nth-child(2),
+.wf-import-history th:nth-child(4) {
+  inline-size: 21%;
+}
+
+.wf-import-history th:nth-child(3) {
+  inline-size: 10%;
+}
+
+.wf-import-history th:nth-child(5) {
+  inline-size: 18%;
+}

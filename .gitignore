@@ -1,0 +1,15 @@
+/marketing/
+/.local/
+/.venv/
+/.env
+/.env.local
+/.coverage
+/.pytest_cache/
+/.ruff_cache/
+/frontend/node_modules/
+/frontend/dist/
+/frontend/.vite/
+/frontend/*.tsbuildinfo
+__pycache__/
+*.py[cod]
+*.egg-info/

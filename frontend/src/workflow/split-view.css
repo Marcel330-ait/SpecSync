@@ -1,0 +1,134 @@
+.specsync-split-view {
+  container: specsync-split / inline-size;
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.specsync-split-grid {
+  --split-handle: 20px;
+  position: relative;
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 16px;
+}
+
+.specsync-split-primary,
+.specsync-split-secondary {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.specsync-split-primary > *,
+.specsync-split-secondary > * {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.specsync-split-handle,
+.specsync-split-secondary[hidden] {
+  display: none;
+}
+
+.specsync-split-secondary {
+  position: relative;
+}
+
+.specsync-split-reopen {
+  justify-self: end;
+  max-inline-size: 100%;
+}
+
+.specsync-split-shield {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+@container specsync-split (width >= 760px) {
+  .specsync-split-grid[data-layout="split"] {
+    grid-template-columns: minmax(0, var(--split-primary)) var(--split-handle) minmax(0, var(--split-secondary));
+  }
+
+  .specsync-split-grid[data-resizing] {
+    cursor: col-resize;
+    user-select: none;
+  }
+
+  .specsync-split-grid[data-layout="collapse-pending"] .specsync-split-handle {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: calc((100% - var(--split-handle)) * .82);
+    inline-size: var(--split-handle);
+    z-index: 4;
+  }
+
+  .specsync-split-grid:is([data-layout="split"], [data-layout="collapse-pending"]) .specsync-split-handle {
+    display: block;
+    align-self: stretch;
+    min-block-size: 64px;
+    border-radius: 9px;
+    cursor: col-resize;
+    touch-action: none;
+  }
+
+  .specsync-split-handle::before {
+    content: "";
+    position: absolute;
+    inset-block: 8px;
+    inset-inline-start: calc(50% - .5px);
+    inline-size: 1px;
+    background: var(--glass-border, var(--line));
+    pointer-events: none;
+  }
+
+  .specsync-split-handle span {
+    position: sticky;
+    top: 45vh;
+    display: block;
+    inline-size: 6px;
+    block-size: 30px;
+    margin: min(15vh, 120px) auto 0;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--glass-strong, var(--panel));
+    box-shadow: 0 2px 5px color-mix(in srgb, var(--text) 15%, transparent);
+    pointer-events: none;
+  }
+
+  .specsync-split-handle:hover span,
+  .specsync-split-grid[data-resizing] .specsync-split-handle span {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+
+  .specsync-split-handle:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+
+  .specsync-split-grid[data-layout="split"] .specsync-split-handle {
+    position: relative;
+  }
+
+  .specsync-split-grid[data-layout="split"] .specsync-split-secondary {
+    position: sticky;
+    top: 16px;
+  }
+
+  .workflow .specsync-split-secondary > .wf-original-preview {
+    position: static;
+    max-block-size: calc(100dvh - 32px);
+    overflow: auto;
+  }
+}
+
+@container specsync-split (width < 760px) {
+  .workflow .specsync-split-secondary > .wf-original-preview {
+    position: static;
+    max-block-size: none;
+    overflow: visible;
+  }
+}

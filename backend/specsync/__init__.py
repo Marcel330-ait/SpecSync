@@ -1,0 +1,1 @@
+"""SpecSync data foundation."""

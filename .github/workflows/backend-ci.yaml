@@ -1,0 +1,40 @@
+name: Backend CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: specsync_test
+          POSTGRES_USER: specsync_test
+          POSTGRES_PASSWORD: specsync_ci_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U specsync_test -d specsync_test"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://specsync_test:specsync_ci_test@127.0.0.1:5432/specsync_test
+      SPECSYNC_TEST_DATABASE_URL: postgresql+psycopg://specsync_test:specsync_ci_test@127.0.0.1:5432/specsync_test
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install uv==0.12.5
+      - run: uv sync --locked
+      - run: uv run --locked ruff check backend tests infrastructure benchmarks
+      - run: uv run --locked ruff format --check backend tests infrastructure benchmarks
+      - name: Seed an ephemeral API signing secret
+        run: python -c 'import secrets; print("SPECSYNC_JWT_SECRET=" + secrets.token_hex(32))' >> "$GITHUB_ENV"
+      - run: uv run --locked alembic upgrade head
+      - run: uv run --locked pytest

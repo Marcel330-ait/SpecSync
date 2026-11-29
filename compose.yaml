@@ -1,0 +1,89 @@
+name: specsync
+
+x-backend: &backend
+  build: .
+  image: specsync-backend:local
+  environment: &backend-env
+    DATABASE_URL: "postgresql+psycopg://specsync:${SPECSYNC_POSTGRES_PASSWORD:?Set a URL-safe development DB password}@postgres:5432/specsync"
+    SPECSYNC_JWT_SECRET: "${SPECSYNC_JWT_SECRET:?Set the application signing secret}"
+    SPECSYNC_STORAGE_DIR: /data/objects
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: postgres
+      POSTGRES_PASSWORD: "${SPECSYNC_POSTGRES_ADMIN_PASSWORD:?Set the development DB administrator password}"
+      POSTGRES_INITDB_ARGS: --data-checksums
+      SPECSYNC_POSTGRES_PASSWORD: "${SPECSYNC_POSTGRES_PASSWORD:?Set a URL-safe development DB password}"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infrastructure/docker/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "specsync", "-d", "specsync"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    <<: *backend
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *backend
+    command: ["uvicorn", "specsync.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/healthz', timeout=2).close()"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./.local/docker/objects:/data/objects
+
+  worker:
+    <<: *backend
+    command: ["python", "-m", "specsync.worker"]
+    stop_signal: SIGINT
+    environment:
+      <<: *backend-env
+      SPECSYNC_VISION_PROVIDER: "${SPECSYNC_VISION_PROVIDER:-auto}"
+      SPECSYNC_TESSERACT_LANG: "${SPECSYNC_TESSERACT_LANG:-eng+chi_sim}"
+      SPECSYNC_VISION_ENDPOINT: "${SPECSYNC_VISION_ENDPOINT:-}"
+      SPECSYNC_VISION_MODEL: "${SPECSYNC_VISION_MODEL:-}"
+      SPECSYNC_VISION_API_KEY: "${SPECSYNC_VISION_API_KEY:-}"
+      SPECSYNC_AGENT_PROVIDER: "${SPECSYNC_AGENT_PROVIDER:-fake}"
+      SPECSYNC_AGENT_REGION: "${SPECSYNC_AGENT_REGION:-}"
+      SPECSYNC_AGENT_ENDPOINT: "${SPECSYNC_AGENT_ENDPOINT:-}"
+      SPECSYNC_AGENT_MODEL: "${SPECSYNC_AGENT_MODEL:-}"
+      SPECSYNC_AGENT_API_KEY: "${SPECSYNC_AGENT_API_KEY:-}"
+      SPECSYNC_AGENT_INPUT_USD_PER_MILLION: "${SPECSYNC_AGENT_INPUT_USD_PER_MILLION:-}"
+      SPECSYNC_AGENT_OUTPUT_USD_PER_MILLION: "${SPECSYNC_AGENT_OUTPUT_USD_PER_MILLION:-}"
+      SPECSYNC_AGENT_TOOL_CALLING: "${SPECSYNC_AGENT_TOOL_CALLING:-0}"
+      SPECSYNC_AGENT_AUTO_FAILOVER: "${SPECSYNC_AGENT_AUTO_FAILOVER:-disabled}"
+      SPECSYNC_AGENT_FALLBACK_PROVIDER: "${SPECSYNC_AGENT_FALLBACK_PROVIDER:-disabled}"
+      SPECSYNC_AGENT_FALLBACK_REGION: "${SPECSYNC_AGENT_FALLBACK_REGION:-}"
+      SPECSYNC_AGENT_FALLBACK_VERIFIED: "${SPECSYNC_AGENT_FALLBACK_VERIFIED:-0}"
+      SPECSYNC_AGENT_FALLBACK_ENDPOINT: "${SPECSYNC_AGENT_FALLBACK_ENDPOINT:-}"
+      SPECSYNC_AGENT_FALLBACK_MODEL: "${SPECSYNC_AGENT_FALLBACK_MODEL:-}"
+      SPECSYNC_AGENT_FALLBACK_API_KEY: "${SPECSYNC_AGENT_FALLBACK_API_KEY:-}"
+      SPECSYNC_AGENT_FALLBACK_INPUT_USD_PER_MILLION: "${SPECSYNC_AGENT_FALLBACK_INPUT_USD_PER_MILLION:-}"
+      SPECSYNC_AGENT_FALLBACK_OUTPUT_USD_PER_MILLION: "${SPECSYNC_AGENT_FALLBACK_OUTPUT_USD_PER_MILLION:-}"
+      SPECSYNC_AGENT_FALLBACK_TOOL_CALLING: "${SPECSYNC_AGENT_FALLBACK_TOOL_CALLING:-0}"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    volumes:
+      - ./.local/docker/objects:/data/objects
+
+volumes:
+  postgres-data:

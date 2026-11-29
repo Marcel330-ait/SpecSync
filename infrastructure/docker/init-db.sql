@@ -1,0 +1,4 @@
+\getenv app_password SPECSYNC_POSTGRES_PASSWORD
+CREATE ROLE specsync LOGIN PASSWORD :'app_password';
+CREATE DATABASE specsync OWNER specsync;
+REVOKE CONNECT ON DATABASE specsync FROM PUBLIC;

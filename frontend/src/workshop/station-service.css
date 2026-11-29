@@ -1,0 +1,70 @@
+.service-cover {
+  stroke: var(--equipment-frame);
+  stroke-width: .9;
+  stroke-linejoin: round;
+}
+
+.service-mark {
+  fill: none;
+  stroke: var(--equipment-shadow);
+  stroke-width: 1.15;
+  stroke-linecap: round;
+}
+
+.sourcing-head {
+  --seek-range: 8deg;
+  transform-box: view-box;
+  transform-origin: 121px 55px;
+  animation: sourcing-seek 3.2s ease-in-out infinite;
+}
+
+.communication-dish {
+  --dish-range: 5deg;
+  transform-box: view-box;
+  transform-origin: 135px 34px;
+  animation: communication-aim 3.8s ease-in-out infinite;
+}
+
+.doctor-probe {
+  --probe-travel: 6px;
+  animation: doctor-calibrate 3.6s ease-in-out infinite;
+}
+
+.workshop-station[data-state="working"] .sourcing-head {
+  --seek-range: 21deg;
+  animation-duration: 2.1s;
+}
+
+.workshop-station[data-state="working"] .sourcing-samples {
+  animation: sourcing-index 2.1s ease-in-out infinite;
+}
+
+.workshop-station[data-state="working"] .communication-dish {
+  --dish-range: 16deg;
+  animation-duration: 2.4s;
+}
+
+.workshop-station[data-state="working"] .doctor-probe {
+  --probe-travel: 17px;
+  animation-duration: 2.2s;
+}
+
+@keyframes sourcing-seek {
+  0%, 100% { transform: rotate(calc(-1 * var(--seek-range))); }
+  44%, 58% { transform: rotate(var(--seek-range)); }
+}
+
+@keyframes sourcing-index {
+  0%, 35%, 100% { transform: translateX(0); }
+  64%, 78% { transform: translateX(-9px); }
+}
+
+@keyframes communication-aim {
+  0%, 14%, 100% { transform: rotate(calc(-1 * var(--dish-range))); }
+  49%, 68% { transform: rotate(var(--dish-range)); }
+}
+
+@keyframes doctor-calibrate {
+  0%, 20%, 100% { transform: translateY(0); }
+  50%, 70% { transform: translateY(var(--probe-travel)); }
+}

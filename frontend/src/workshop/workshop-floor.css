@@ -1,0 +1,420 @@
+.workshop-floor {
+  --floor-line: color-mix(in srgb, var(--accent) 11%, transparent);
+  --equipment-frame: #775744;
+  --equipment-bench: #c6ad95;
+  --equipment-deck: #e7d7c4;
+  --equipment-pale: #fff2e0;
+  --equipment-metal: #c2a48a;
+  --equipment-shadow: #8e6b54;
+  --equipment-dark: #563c30;
+  --equipment-groove: #9c8069;
+  --handoff-ink: #986442;
+  container: workshop / inline-size;
+  min-inline-size: 0;
+  padding: clamp(12px, 2.1vw, 24px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-shell);
+  background:
+    radial-gradient(ellipse at 50% 7%, var(--surface), transparent 67%),
+    var(--surface-2);
+  box-shadow: inset 0 1px 0 var(--glass-shine), var(--shadow);
+}
+
+:root[data-theme="dark"] .workshop-floor {
+  --equipment-frame: #33231d;
+  --equipment-bench: #705342;
+  --equipment-deck: #94705a;
+  --equipment-pale: #ecd8be;
+  --equipment-metal: #b59176;
+  --equipment-shadow: #82604e;
+  --equipment-dark: #452f24;
+  --equipment-groove: #ac8a72;
+  --handoff-ink: #d1a37e;
+}
+
+.workshop-stage {
+  position: relative;
+  padding: 5px;
+  border-radius: var(--radius-control);
+  background-image:
+    linear-gradient(90deg, var(--floor-line) 1px, transparent 1px),
+    linear-gradient(var(--floor-line) 1px, transparent 1px);
+  background-size: 26px 26px;
+  background-position: center;
+}
+
+.workshop-stations {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 19px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.workshop-station-cell {
+  z-index: 1;
+  min-width: 0;
+}
+
+.workshop-station-cell[data-role="orchestrator"] {
+  grid-column: 1 / -1;
+  justify-self: center;
+  inline-size: min(100%, 27rem);
+}
+
+.workshop-station {
+  --station-ink: var(--muted);
+  --station-fill: var(--surface-2);
+  display: grid;
+  position: relative;
+  grid-template-rows: 2.6em minmax(64px, auto) min-content;
+  align-content: start;
+  justify-items: start;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  min-height: 100%;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  box-shadow: 0 2px 9px color-mix(in srgb, var(--text) 5%, transparent);
+  background: var(--surface);
+  color: var(--text);
+  text-align: start;
+  transition: background-color .18s, box-shadow .18s;
+}
+
+.workshop-station:hover {
+  background: color-mix(in srgb, var(--surface-2) 36%, var(--surface));
+}
+
+.workshop-station[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.workshop-station:is([data-handoff="source"], [data-handoff="destination"]) {
+  border-color: color-mix(in srgb, var(--handoff-ink) 70%, var(--line));
+}
+
+.workshop-station[data-handoff="destination"] .workshop-station-top svg {
+  color: var(--handoff-ink);
+}
+
+.workshop-station-top {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 4px;
+  inline-size: 100%;
+}
+
+.workshop-station-name {
+  color: var(--text);
+  font-weight: 650;
+  letter-spacing: -.015em;
+  line-height: 1.23;
+  overflow-wrap: anywhere;
+}
+
+.workshop-station-top svg {
+  color: var(--subtle);
+}
+
+.workshop-station-art {
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  inline-size: 100%;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  background: radial-gradient(ellipse at 50% 74%, color-mix(in srgb, var(--equipment-metal) 25%, transparent), transparent 72%);
+}
+
+.station-machine {
+  max-width: 100%;
+  width: min(100%, 270px);
+  height: auto;
+  display: block;
+}
+
+.workshop-station-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 23px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--station-fill);
+  color: var(--station-ink);
+  font-size: .72rem;
+  font-weight: 630;
+  line-height: 1.25;
+}
+
+.workshop-state-lamp {
+  flex: 0 0 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.workshop-station-detail {
+  justify-self: stretch;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: .73rem;
+}
+
+.workshop-station-cell[data-role="orchestrator"] .workshop-station {
+  grid-template-columns: minmax(0, .92fr) minmax(0, 1.1fr);
+  grid-template-rows: min-content min-content min-content;
+  align-items: center;
+  align-content: center;
+  min-block-size: 123px;
+  column-gap: 4px;
+  padding: 13px;
+  background: var(--liquid-chrome);
+  box-shadow: inset 0 1px 0 var(--glass-shine), var(--shadow);
+}
+
+.workshop-station-cell[data-role="orchestrator"] .workshop-station[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1px var(--accent), var(--shadow);
+}
+
+.workshop-station-cell[data-role="orchestrator"] .workshop-station:hover {
+  background: color-mix(in srgb, var(--surface-2) 50%, var(--surface));
+}
+
+.workshop-station-cell[data-role="orchestrator"] .workshop-station-name {
+  font-family: var(--display-font);
+  font-size: clamp(1.1rem, 2.5vw, 1.8rem);
+  font-weight: 400;
+  letter-spacing: -.025em;
+}
+
+.workshop-station-cell[data-role="orchestrator"] .workshop-station-top svg {
+  margin-top: 4px;
+}
+
+.workshop-station-cell[data-role="orchestrator"] .workshop-station-art {
+  grid-area: 1 / 2 / 4;
+}
+
+.workshop-station:is([data-state="assigned"], [data-state="working"]) {
+  --station-ink: var(--accent);
+  --station-fill: var(--accent-soft);
+}
+
+.workshop-station:is([data-state^="waiting"], [data-state="retrying"], [data-state="paused"]) {
+  --station-ink: var(--warning);
+  --station-fill: var(--warning-soft);
+}
+
+.workshop-station[data-state="failed"] {
+  --station-ink: var(--danger);
+  --station-fill: var(--danger-soft);
+}
+
+.workshop-station[data-state="completed"] {
+  --station-ink: var(--success);
+  --station-fill: var(--success-soft);
+}
+
+.workshop-handoff {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  width: fit-content;
+  max-width: 100%;
+  margin-bottom: 13px;
+  padding: 7px 10px;
+  border-radius: var(--radius-control);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: .76rem;
+}
+
+.workshop-handoff-track {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.workshop-handoff-track path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.workshop-handoff-route {
+  stroke: var(--handoff-ink);
+  stroke-width: 1.4;
+  opacity: .67;
+}
+
+.workshop-handoff-packet {
+  stroke: var(--handoff-ink);
+  stroke-width: 4;
+  opacity: 0;
+  stroke-dasharray: 8 100;
+  animation: workshop-pass 1.15s ease-out 1;
+}
+
+.machine-highlight { stop-color: var(--equipment-pale); }
+.machine-midtone { stop-color: var(--equipment-metal); }
+.machine-shade { stop-color: var(--equipment-shadow); }
+.machine-shadow { fill: var(--equipment-shadow); opacity: .2; }
+.machine-bench { fill: var(--equipment-bench); stroke: var(--equipment-frame); stroke-width: .8; }
+.machine-bench-top { fill: var(--equipment-deck); stroke: var(--equipment-frame); stroke-width: .8; }
+.machine-engraving { fill: none; stroke: var(--equipment-groove); stroke-width: .65; stroke-linecap: round; }
+.machine-plate { fill: var(--equipment-shadow); stroke: var(--equipment-frame); stroke-width: 1; }
+.machine-surface { fill: var(--equipment-metal); stroke: var(--equipment-frame); stroke-width: .8; }
+.machine-structure { fill: none; stroke: var(--equipment-frame); stroke-linecap: round; stroke-linejoin: round; }
+.machine-metal { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.machine-arm-center { fill: none; stroke: var(--equipment-pale); stroke-width: .6; opacity: .64; }
+.machine-ring { stroke: var(--equipment-dark); stroke-width: .9; }
+.machine-bolt { fill: var(--equipment-dark); }
+.machine-gripper { fill: none; stroke: var(--equipment-dark); stroke-width: 1.5; stroke-linecap: round; }
+.machine-workpiece { fill: var(--equipment-pale); stroke: var(--equipment-frame); stroke-width: .85; stroke-linejoin: round; }
+.machine-indicator { fill: var(--station-ink); }
+.machine-sensor { fill: none; stroke: var(--station-ink); stroke-width: 1.5; opacity: .6; }
+
+.commander-head-body,
+.commander-index-mark {
+  stroke: var(--equipment-frame);
+  stroke-width: 1.3;
+  stroke-linejoin: round;
+}
+
+.commander-head-window,
+.commander-index-base {
+  fill: var(--equipment-dark);
+  stroke: var(--equipment-frame);
+  stroke-width: .9;
+}
+
+.commander-index-mark { fill: var(--equipment-bench); }
+
+.commander-ports,
+.commander-head-light {
+  fill: none;
+  stroke: var(--equipment-groove);
+  stroke-linecap: round;
+  stroke-width: 1.5;
+}
+
+.commander-head-light { stroke: var(--equipment-pale); }
+.commander-route-light { opacity: 0; }
+
+.commander-head {
+  animation: commander-trim 3.8s ease-in-out infinite;
+}
+
+.commander-index {
+  transform-box: view-box;
+  transform-origin: 142px 94px;
+  animation: commander-align 4.5s ease-in-out infinite;
+}
+
+.workshop-station[data-state="assigned"] .commander-head {
+  animation: commander-trim 2.1s ease-in-out infinite;
+}
+
+.workshop-station[data-state="working"] .commander-head {
+  animation: commander-dispatch 2.6s ease-in-out infinite;
+}
+
+.workshop-station[data-state="working"] .commander-index {
+  animation-duration: 2.6s;
+}
+
+.workshop-station[data-state="working"] :is(.commander-head-light, .commander-route-light) {
+  animation: commander-signal 2.6s ease-in-out infinite;
+}
+
+.workshop-station[data-state="idle"] .workshop-state-lamp {
+  animation: workshop-standby 5s ease-in-out infinite;
+}
+
+.workshop-station:is([data-state="assigned"], [data-state="completed"], [data-state="retrying"], [data-state="failed"]) .workshop-state-lamp {
+  animation: workshop-pilot-light .85s ease-out 1;
+}
+
+.workshop-floor[data-motion="paused"] :is(.workshop-station[data-state] .machine-motion, .workshop-state-lamp, .workshop-handoff-packet) {
+  animation-play-state: paused;
+}
+
+.workshop-floor[data-motion="off"] :is(.workshop-station[data-state] .machine-motion, .workshop-state-lamp, .workshop-handoff-packet) {
+  animation: none;
+}
+
+.workshop-floor[data-motion="light"] .workshop-station[data-state] .machine-motion:not([data-motion-part="primary"]) {
+  animation: none;
+}
+
+@keyframes commander-trim {
+  0%, 100% { transform: translateX(-15px); }
+  52% { transform: translateX(15px); }
+}
+
+@keyframes commander-dispatch {
+  0%, 100% { transform: translateX(-34px); }
+  40%, 53% { transform: translateX(32px); }
+  75% { transform: translateX(0); }
+}
+
+@keyframes commander-align {
+  0%, 100% { transform: rotate(-10deg); }
+  56% { transform: rotate(14deg); }
+}
+
+@keyframes commander-signal {
+  0%, 100% { opacity: .25; }
+  45%, 62% { opacity: 1; stroke: var(--station-ink); }
+}
+
+@keyframes workshop-pilot-light {
+  0%, 100% { opacity: .65; }
+  50% { opacity: 1; }
+}
+
+@keyframes workshop-standby {
+  0%, 100% { opacity: .45; }
+  55% { opacity: .8; }
+}
+
+@keyframes workshop-pass {
+  0% { stroke-dashoffset: 10; opacity: 1; }
+  82% { opacity: 1; }
+  100% { stroke-dashoffset: -100; opacity: 0; }
+}
+
+@container workshop (width >= 700px) {
+  .workshop-stations { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .workshop-station { padding: 14px; }
+  .workshop-station-cell[data-role="orchestrator"] .workshop-station { padding: 16px; }
+}
+
+@container workshop (width < 420px) {
+  .workshop-stations { gap: 13px; }
+  .workshop-station { gap: 5px; padding: 8px; }
+  .workshop-station-cell[data-role="orchestrator"] .workshop-station { min-block-size: 96px; padding: 10px; }
+  .workshop-station-name { font-size: .85rem; }
+  .workshop-station-top svg { width: 13px; height: 13px; }
+  .workshop-handoff-track { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workshop-station { transition: none; }
+  .workshop-floor[data-motion] :is(.workshop-station[data-state] .machine-motion, .workshop-state-lamp, .workshop-handoff-packet) { animation: none; }
+}

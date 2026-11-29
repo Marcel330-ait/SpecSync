@@ -1,0 +1,34 @@
+.team-invite-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(8rem, .7fr) auto;
+  align-items: end;
+  gap: 12px;
+}
+
+.workflow .team-link {
+  min-width: 0;
+  padding: 13px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.team .wf-scroll th[scope="row"],
+.team .wf-scroll td {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 900px) {
+  .team-invite-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .team-invite-form > .button {
+    justify-self: start;
+  }
+}
+
+@media (max-width: 540px) {
+  .team-invite-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+

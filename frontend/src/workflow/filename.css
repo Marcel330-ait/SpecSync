@@ -1,0 +1,15 @@
+.file-name {
+  display: block;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  max-block-size: 1lh;
+  position: relative;
+  overflow: hidden;
+  line-height: inherit;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.file-name-text {
+  pointer-events: none;
+}

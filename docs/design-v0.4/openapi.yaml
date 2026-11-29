@@ -1,0 +1,832 @@
+openapi: 3.1.0
+info:
+  title: SpecSync API
+  version: 0.4.0-draft
+  summary: Core API contracts with future business integration boundary
+  description: |
+    Design draft, not a deployed service. V1 endpoints are marked x-phase: M1/M2/M3;
+    customer/supplier channel and Wish Pool endpoints are P1 placeholders, not M1 deliverables.
+    company_id and actor identity are resolved from verified auth context, never trusted from request bodies.
+servers:
+  - url: /api/v1
+security:
+  - bearerAuth: []
+tags:
+  - name: Import
+  - name: Products
+  - name: ChangeSets
+  - name: Agents
+  - name: Suppliers
+  - name: Connections
+  - name: Wishes
+paths:
+  /imports:
+    post:
+      tags: [Import]
+      x-phase: M1-M2
+      operationId: createImport
+      summary: Upload original file and durably create import job
+      description: |
+        Acknowledge 202 only after object is durably stored AND the job+outbox event are committed.
+        On partial failure, reconcile/compensate; do not claim success. Imported data remains draft-only.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                supplier_id:
+                  $ref: '#/components/schemas/UUID'
+      responses:
+        '202':
+          description: Original file saved and processing job recorded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImportCreated' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /imports/{job_id}:
+    get:
+      tags: [Import]
+      x-phase: M1
+      operationId: getImportJob
+      summary: View whole-job status, including terminal errors
+      parameters:
+        - $ref: '#/components/parameters/JobId'
+      responses:
+        '200':
+          description: Current job state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImportJob' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /imports/{job_id}/review:
+    get:
+      tags: [Import]
+      x-phase: M2
+      operationId: getImportReview
+      summary: Get unified review after all input units are terminal
+      parameters:
+        - $ref: '#/components/parameters/JobId'
+      responses:
+        '200':
+          description: Drafts plus failed_final exceptions
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImportReview' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /source-files/{file_id}/download:
+    get:
+      tags: [Import]
+      x-phase: M1
+      operationId: getSourceDownload
+      summary: Get short-lived authorized download link for immutable original
+      parameters:
+        - $ref: '#/components/parameters/FileId'
+      responses:
+        '200':
+          description: Temporary secure download
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url, expires_at]
+                properties:
+                  url: { type: string, format: uri }
+                  expires_at: { type: string, format: date-time }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /suppliers:
+    get:
+      tags: [Suppliers]
+      x-phase: M1
+      operationId: listSuppliers
+      summary: List suppliers in authenticated company
+      responses:
+        '200':
+          description: Suppliers
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Supplier' }
+    post:
+      tags: [Suppliers]
+      x-phase: M1
+      operationId: createSupplier
+      summary: Add a supplier
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [display_name]
+              properties:
+                display_name: { type: string, minLength: 1 }
+                notes: { type: string }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Supplier' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /products:
+    get:
+      tags: [Products]
+      x-phase: M1
+      operationId: searchProducts
+      summary: Search published products, never drafts
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string }
+        - name: supplier_id
+          in: query
+          schema: { $ref: '#/components/schemas/UUID' }
+        - name: supplier_code
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: cursor
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: Company-scoped results
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/ProductSummary' }
+                  next_cursor: { type: [string, 'null'] }
+  /products/{product_id}:
+    get:
+      tags: [Products]
+      x-phase: M1
+      operationId: getProduct
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+      responses:
+        '200':
+          description: Published product with variants
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProductDetail' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Products]
+      x-phase: M1
+      operationId: softDeleteProduct
+      summary: Soft-delete product; maintain 90-day restore window
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '204': { description: Product marked deleted; source file untouched }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /products/{product_id}/restore:
+    post:
+      tags: [Products]
+      x-phase: M1
+      operationId: restoreProduct
+      summary: Restore soft-deleted product within 90 days
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Restored product
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProductDetail' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /products/{product_id}/versions:
+    get:
+      tags: [Products]
+      x-phase: M1
+      operationId: getProductVersions
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+      responses:
+        '200':
+          description: Append-only published history
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ProductVersion' }
+  /changesets:
+    post:
+      tags: [ChangeSets]
+      x-phase: M1
+      operationId: proposeChangeSet
+      summary: Propose new product or modification, not publish
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChangeSetProposal' }
+      responses:
+        '201':
+          description: Proposed change set
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChangeSet' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /changesets/{change_set_id}:
+    get:
+      tags: [ChangeSets]
+      x-phase: M1
+      operationId: getChangeSet
+      parameters:
+        - $ref: '#/components/parameters/ChangeSetId'
+      responses:
+        '200':
+          description: Change proposal and approval status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChangeSet' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /changesets/{change_set_id}/approve:
+    post:
+      tags: [ChangeSets]
+      x-phase: M1
+      operationId: approveChangeSet
+      parameters:
+        - $ref: '#/components/parameters/ChangeSetId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Approved but not yet published
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChangeSet' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /changesets/{change_set_id}/publish:
+    post:
+      tags: [ChangeSets]
+      x-phase: M1
+      operationId: publishChangeSet
+      summary: Revalidate current role/category grants, base revision, and approval in same DB transaction
+      parameters:
+        - $ref: '#/components/parameters/ChangeSetId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Published new product/variant revision
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublishResult' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /agent/tasks:
+    post:
+      tags: [Agents]
+      x-phase: M3
+      operationId: createAgentTask
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [goal]
+              properties:
+                goal: { type: string, minLength: 1 }
+                source_file_ids:
+                  type: array
+                  items: { $ref: '#/components/schemas/UUID' }
+      responses:
+        '202':
+          description: Task accepted, no privileged write performed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [task_id, status]
+                properties:
+                  task_id: { $ref: '#/components/schemas/UUID' }
+                  status: { type: string, const: queued }
+  /connections:
+    get:
+      tags: [Connections]
+      x-phase: P1
+      operationId: listConnections
+      summary: Future — list authorized business channel connections
+      responses:
+        '200':
+          description: Connections (no secrets)
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ChannelConnection' }
+  /connections/{provider}/start:
+    post:
+      tags: [Connections]
+      x-phase: P1
+      operationId: startChannelAuthorization
+      summary: Future — start provider-specific authorization flow
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Provider authorization started
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [authorization_url]
+                properties:
+                  authorization_url: { type: string, format: uri }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /wishes:
+    post:
+      tags: [Wishes]
+      x-phase: P1
+      operationId: createWish
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [customer_id, description]
+              properties:
+                customer_id: { $ref: '#/components/schemas/UUID' }
+                description: { type: string, minLength: 1 }
+                attachment_file_ids:
+                  type: array
+                  items: { $ref: '#/components/schemas/UUID' }
+                requirements: { type: object, additionalProperties: true }
+      responses:
+        '201':
+          description: Created wish, not a published product
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Wish' }
+    get:
+      tags: [Wishes]
+      x-phase: P1
+      operationId: listWishes
+      responses:
+        '200':
+          description: Wishes for company
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Wish' }
+  /wishes/{wish_id}/supplier-inquiries:
+    post:
+      tags: [Wishes]
+      x-phase: P1
+      operationId: contactSupplierForWish
+      summary: Future — send only to pre-authorized suppliers with outbound idempotency and audit
+      parameters:
+        - name: wish_id
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/UUID' }
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [supplier_id, message]
+              properties:
+                supplier_id: { $ref: '#/components/schemas/UUID' }
+                message: { type: string, minLength: 1 }
+      responses:
+        '202': { description: Authorized outbound request queued }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /customers:
+    get:
+      tags: [Connections]
+      x-phase: P1
+      operationId: listCustomers
+      responses:
+        '200':
+          description: Company customers
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Customer' }
+    post:
+      tags: [Connections]
+      x-phase: P1
+      operationId: createCustomer
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [display_name]
+              properties:
+                display_name: { type: string, minLength: 1 }
+      responses:
+        '201':
+          description: Customer created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Customer' }
+  /conversations:
+    get:
+      tags: [Connections]
+      x-phase: P1
+      operationId: listConversations
+      responses:
+        '200':
+          description: Authorized conversations only
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ConversationSummary' }
+  /conversations/{conversation_id}/messages:
+    get:
+      tags: [Connections]
+      x-phase: P1
+      operationId: listConversationMessages
+      parameters:
+        - name: conversation_id
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/UUID' }
+      responses:
+        '200':
+          description: Messages and file references
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/MessageSummary' }
+  /products/{product_id}/availability:
+    get:
+      tags: [Products]
+      x-phase: P1
+      operationId: checkProductAvailability
+      summary: Only authoritative inventory; unknown if not connected
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+      responses:
+        '200':
+          description: Trusted inventory availability or unknown
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AvailabilityInfo' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /products/{product_id}/prices:
+    get:
+      tags: [Products]
+      x-phase: P1
+      operationId: getAuthorizedPrices
+      summary: Caller must have distinct cost/selling-price read permission
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+      responses:
+        '200':
+          description: Authorized price information; no unauthorized cost disclosure
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/PriceInfo' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /wishes/{wish_id}/candidates:
+    get:
+      tags: [Wishes]
+      x-phase: P1
+      operationId: listWishCandidates
+      parameters:
+        - name: wish_id
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/UUID' }
+      responses:
+        '200':
+          description: Human and agent candidates
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/WishCandidate' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Same key+scope+company must use identical request hash, or return 409.
+      schema: { type: string, minLength: 8, maxLength: 200 }
+    JobId:
+      name: job_id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/UUID' }
+    FileId:
+      name: file_id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/UUID' }
+    ProductId:
+      name: product_id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/UUID' }
+    ChangeSetId:
+      name: change_set_id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/UUID' }
+  responses:
+    BadRequest:
+      description: Invalid request
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/APIError' }
+    Unauthorized:
+      description: Login required
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/APIError' }
+    Forbidden:
+      description: Not authorized by CURRENT role and category grants
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/APIError' }
+    NotFound:
+      description: Not found within current company scope
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/APIError' }
+    Conflict:
+      description: Version, duplicate-key-payload, status, or review conflict
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/APIError' }
+    Unprocessable:
+      description: File invalid or business validation failed
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/APIError' }
+  schemas:
+    UUID:
+      type: string
+      format: uuid
+    APIError:
+      type: object
+      required: [code, message, trace_id]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        trace_id: { type: string }
+        details: { type: object, additionalProperties: true }
+    Supplier:
+      type: object
+      required: [supplier_id, display_name]
+      properties:
+        supplier_id: { $ref: '#/components/schemas/UUID' }
+        display_name: { type: string }
+        notes: { type: [string, 'null'] }
+    ImportCreated:
+      type: object
+      required: [job_id, file_id, status]
+      properties:
+        job_id: { $ref: '#/components/schemas/UUID' }
+        file_id: { $ref: '#/components/schemas/UUID' }
+        status: { type: string, const: pending }
+    ImportJob:
+      type: object
+      required: [job_id, file_id, status, discovery_complete, registered_items, succeeded_items, failed_final_items, active_items]
+      properties:
+        job_id: { $ref: '#/components/schemas/UUID' }
+        file_id: { $ref: '#/components/schemas/UUID' }
+        status:
+          type: string
+          enum: [pending, running, ready_for_review, reviewing, completed, failed, cancelled]
+        discovery_complete: { type: boolean }
+        expected_items: { type: [integer, 'null'], minimum: 0 }
+        registered_items: { type: integer, minimum: 0 }
+        succeeded_items: { type: integer, minimum: 0 }
+        failed_final_items: { type: integer, minimum: 0 }
+        active_items: { type: integer, minimum: 0 }
+    ImportReview:
+      type: object
+      required: [job_id, drafts, exceptions]
+      properties:
+        job_id: { $ref: '#/components/schemas/UUID' }
+        drafts:
+          type: array
+          items: { $ref: '#/components/schemas/ProductDraft' }
+        exceptions:
+          type: array
+          items:
+            type: object
+            required: [item_id, reason]
+            properties:
+              item_id: { $ref: '#/components/schemas/UUID' }
+              reason: { type: string }
+    ProductDraft:
+      type: object
+      required: [draft_id, status, draft_payload]
+      properties:
+        draft_id: { $ref: '#/components/schemas/UUID' }
+        status: { type: string, enum: [pending_review, approved, rejected, superseded] }
+        draft_payload: { type: object, additionalProperties: true }
+        source_evidence_ids:
+          type: array
+          items: { $ref: '#/components/schemas/UUID' }
+    ProductSummary:
+      type: object
+      required: [product_id, name, revision]
+      properties:
+        product_id: { $ref: '#/components/schemas/UUID' }
+        name: { type: string }
+        revision: { type: integer, minimum: 1 }
+        category_id: { type: [string, 'null'], format: uuid }
+    ProductDetail:
+      allOf:
+        - $ref: '#/components/schemas/ProductSummary'
+        - type: object
+          required: [lifecycle_status, variants]
+          properties:
+            description: { type: [string, 'null'] }
+            lifecycle_status: { type: string, enum: [active, inactive, archived] }
+            variants:
+              type: array
+              items: { $ref: '#/components/schemas/ProductVariant' }
+    ProductVariant:
+      type: object
+      required: [variant_id, revision, material_details, specifications]
+      properties:
+        variant_id: { $ref: '#/components/schemas/UUID' }
+        revision: { type: integer, minimum: 1 }
+        color_label: { type: [string, 'null'] }
+        material_details:
+          type: array
+          items: { type: object, additionalProperties: true }
+        specifications: { type: object, additionalProperties: true }
+    ProductVersion:
+      type: object
+      required: [revision, snapshot, created_at]
+      properties:
+        revision: { type: integer, minimum: 1 }
+        snapshot: { type: object, additionalProperties: true }
+        created_at: { type: string, format: date-time }
+    ChangeOperation:
+      type: object
+      required: [field_path, new_value]
+      properties:
+        field_path: { type: string, minLength: 1 }
+        new_value: {}
+        source_claim_ids:
+          type: array
+          items: { $ref: '#/components/schemas/UUID' }
+    ChangeSetProposal:
+      type: object
+      required: [change_kind, operations]
+      properties:
+        change_kind:
+          type: string
+          enum: [create_product, update_product, create_variant, update_variant]
+        product_id: { type: [string, 'null'], format: uuid }
+        variant_id: { type: [string, 'null'], format: uuid }
+        expected_product_revision: { type: [integer, 'null'], minimum: 1 }
+        expected_variant_revision: { type: [integer, 'null'], minimum: 1 }
+        operations:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/ChangeOperation' }
+    ChangeSet:
+      allOf:
+        - $ref: '#/components/schemas/ChangeSetProposal'
+        - type: object
+          required: [change_set_id, status]
+          properties:
+            change_set_id: { $ref: '#/components/schemas/UUID' }
+            status:
+              type: string
+              enum: [proposed, approved, rejected, published, conflicted]
+            approved_at: { type: [string, 'null'], format: date-time }
+    PublishResult:
+      type: object
+      required: [change_set_id, product_id, new_product_revision]
+      properties:
+        change_set_id: { $ref: '#/components/schemas/UUID' }
+        product_id: { $ref: '#/components/schemas/UUID' }
+        variant_id: { type: [string, 'null'], format: uuid }
+        new_product_revision: { type: integer, minimum: 1 }
+        new_variant_revision: { type: [integer, 'null'], minimum: 1 }
+    ChannelConnection:
+      type: object
+      required: [connection_id, provider, status]
+      properties:
+        connection_id: { $ref: '#/components/schemas/UUID' }
+        provider: { type: string }
+        status: { type: string, enum: [pending, active, revoked, error] }
+    Customer:
+      type: object
+      required: [customer_id, display_name]
+      properties:
+        customer_id: { $ref: '#/components/schemas/UUID' }
+        display_name: { type: string }
+    ConversationSummary:
+      type: object
+      required: [conversation_id, connection_id]
+      properties:
+        conversation_id: { $ref: '#/components/schemas/UUID' }
+        connection_id: { $ref: '#/components/schemas/UUID' }
+        supplier_id: { type: [string, 'null'], format: uuid }
+        customer_id: { type: [string, 'null'], format: uuid }
+    MessageSummary:
+      type: object
+      required: [message_id, direction]
+      properties:
+        message_id: { $ref: '#/components/schemas/UUID' }
+        direction: { type: string, enum: [inbound, outbound] }
+        body_text: { type: [string, 'null'] }
+        attachment_file_ids:
+          type: array
+          items: { $ref: '#/components/schemas/UUID' }
+    AvailabilityInfo:
+      type: object
+      required: [state]
+      properties:
+        state: { type: string, enum: [available, unavailable, unknown] }
+        quantity: { type: [number, 'null'] }
+        checked_at: { type: [string, 'null'], format: date-time }
+        source: { type: [string, 'null'] }
+    PriceInfo:
+      type: object
+      required: [type, amount, currency, verification_status]
+      properties:
+        type: { type: string, enum: [purchase_cost, selling_price, supplier_quote] }
+        amount: { type: number }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        scope_notes: { type: [string, 'null'] }
+        verification_status: { type: string, enum: [unverified, verified] }
+    WishCandidate:
+      type: object
+      required: [candidate_id, status]
+      properties:
+        candidate_id: { $ref: '#/components/schemas/UUID' }
+        product_id: { type: [string, 'null'], format: uuid }
+        variant_id: { type: [string, 'null'], format: uuid }
+        notes: { type: [string, 'null'] }
+        status: { type: string, enum: [candidate, verified, rejected] }
+    Wish:
+      type: object
+      required: [wish_id, customer_id, description, status]
+      properties:
+        wish_id: { $ref: '#/components/schemas/UUID' }
+        customer_id: { $ref: '#/components/schemas/UUID' }
+        description: { type: string }
+        status:
+          type: string
+          enum: [new, searching, waiting_for_supplier, waiting_for_verification, ready_for_review, resolved, closed]
