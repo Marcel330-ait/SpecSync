@@ -1,29 +1,62 @@
 # SpecSync agent workflows
 
+SpecSync uses agents to interpret catalog requests, connect evidence to product changes, and coordinate sourcing. FastAPI and PostgreSQL retain authority over authorization, catalog publication, and communication records. The workflows below describe source snapshot `9e228c8`.
+
 ## Roles and execution boundary
 
 ```mermaid
-flowchart LR
+flowchart TD
     Request["Authenticated request"] --> API["FastAPI task and review endpoints"]
-    API --> Queue["PostgreSQL agent_tasks"]
-    Queue --> Worker["Worker · current actor, lease and deadline"]
-    Worker --> Orchestrator
-    subgraph Roles["Agent roles"]
-        Orchestrator["01 Orchestrator"] --> Document["02 Document"]
-        Orchestrator --> Catalog["03 Catalog"]
-        Catalog --> Change["04 Change"]
-        Orchestrator --> Sourcing["05 Sourcing"]
-        Sourcing --> Communication["06 Communication"]
-        Orchestrator --> Doctor["07 Doctor · baseline diagnostics"]
-    end
-    Orchestrator --> Checkpoints["PostgresSaver · specsync_graph"]
-    Roles --> Tools["Typed role-scoped backend tools"]
-    Tools --> Data["Business records and audit log"]
-    Reviewer["Human reviewer"] --> API
-    API --> Data
+    API --> Queue[("PostgreSQL · AgentTask and execution engine")]
+    Queue --> Worker["Worker claims a task lease"]
+    Worker --> Engine{"Stored execution engine"}
+    Engine --> Baseline["Python dispatcher · file intake, Doctor, compatibility paths"]
+    Engine --> Graph["LangGraph · product management and sourcing"]
+    Baseline --> Tools["Role-scoped backend tools"]
+    Graph --> Tools
+    Graph -.-> Checkpoints[("PostgresSaver · graph state and interrupts")]
+    Tools --> Records[("Business records and audit log")]
+    Reviewer["Authorized human reviewer"] --> Review["Review API"]
+    Review --> Records
 ```
 
-The worker selects an execution engine from the task's persisted metadata. LangGraph checkpoints record node state and interrupts per workflow thread. Existing business tables record permissions, ChangeSets, product versions, inquiries and messages. The connections commit independently. Authorized mutation and task acknowledgement run inside a fenced worker transaction. Human decisions use the existing authenticated API and business transaction.
+The task API defaults catalog and sourcing requests to LangGraph and stores that choice on the task. File intake and Doctor use the baseline Python dispatcher. Both engines use the same Worker, authorization checks, budgets, and execution records. [Task entry](../backend/specsync/agents/api.py#L253) · [Engine dispatch](../backend/specsync/agents/workflows.py#L259) · [Architecture decision](adr/0001-langgraph-agent-orchestration.md)
+
+| Role | Responsibility | Representative operation |
+| --- | --- | --- |
+| Orchestrator | Interpret a product request or bind an inquiry to its saved message | `interpret_product_request` |
+| Document | Read import evidence and run a configured visual review when requested | `get_import_evidence`, `extract_document` |
+| Catalog | Query the tenant catalog and resolve product or variant candidates | `search_catalog`, `locate_edit_target` |
+| Change | Prepare a reviewable change and track its business status | `propose_field_edit`, `check_change_status` |
+| Sourcing | Look for public matches or coordinate selected suppliers | `search_public_product_pages`, `plan_supplier_sourcing` |
+| Communication | Prepare a reply and record mock acknowledgments | `prepare_customer_reply` |
+| Doctor | Inspect a failed task and requeue eligible work on request | `inspect_and_recover_task` |
+
+Roles are logical responsibilities and authorization scopes. They can share a configured model provider. Workflow code selects the backend tool. `AgentContext.tool()` checks registry membership, role and owner restrictions, and typed inputs and outputs. Model inference may use the `record_result` function interface or structured JSON to return intent or fields. Public sourcing uses the provider's native `web_search` tool through a dedicated adapter. [Tool execution](../backend/specsync/agents/contracts.py#L171) · [Model request format](../backend/specsync/agents/provider.py#L148) · [Web search adapter](../backend/specsync/agents/public_agent_search.py#L88)
+
+## File intake · Baseline dispatcher
+
+```mermaid
+flowchart TD
+    Input["Supplier file and user instruction"] --> Store["Save original and enqueue import and Agent tasks"]
+    Store --> Extract["Import Worker parses and checkpoints batches"]
+    Extract --> Evidence[("Drafts and source evidence")]
+    Store --> Document["Document checks import status and evidence"]
+    Evidence -.-> Document
+    Document -->|Import pending or running| Wait["Wait for the Import Worker"]
+    Wait --> Document
+    Document -->|Results unavailable for review| Failure(["Record the failure"])
+    Document -->|Reviewable evidence| Catalog["Catalog finds candidates"]
+    Catalog --> Confirm(["Change waits for a human to select a draft"])
+    Confirm -->|Valid selection| Proposal["Create a ChangeSet"]
+    Proposal --> Review(["Authorized approval or rejection"])
+    Review -->|Rejected| Rejected(["Close this proposal"])
+    Review -->|Approved| Publish["Separate publication request"]
+    Publish -->|Permission, evidence and revision checks pass| Official[("Published product and audit history")]
+    Publish -->|Validation fails| Blocked(["Reject this publication request"])
+```
+
+`POST /agent/tasks/from-file` links the Agent task to the saved import. The import Worker parses the original, while the Agent presents evidence and candidate matches. An explicitly requested image or PDF page recheck can produce a separate review batch with review-only model claims. Publication checks evidence decisions, the current permissions of the approver and publisher, and the expected product revision. [Upload entry](../backend/specsync/agents/api.py#L275) · [Baseline import steps](../backend/specsync/agents/workflows.py#L172) · [Visual recheck](../backend/specsync/agents/core_tools.py#L215) · [Publication](../backend/specsync/review.py#L666)
 
 ## Workflow A · Natural-language product management
 
@@ -37,7 +70,7 @@ flowchart TD
     Document -->|Evidence error| End
     Orchestrator -->|Unsupported intent| End
     Catalog -->|Lookup or error| End([END])
-    Catalog -->|One exact candidate| Prepare["Change · prepare_change"]
+    Catalog -->|Unique candidate, complete result| Prepare["Change · prepare_change"]
     Catalog -->|Ambiguous or truncated| Select["Catalog · select_target interrupt"]
     Staff["Employee selects candidate IDs"] -.->|Resume| Select
     Select -->|Valid selection| Prepare
@@ -51,13 +84,7 @@ flowchart TD
     ChangeSet -.->|Read current outcome on resume| Approval
 ```
 
-An ambiguous target requires a choice from the checkpointed candidate list before proposing an edit. Publication can occur only through the review API. A lookup ends after the catalog node and creates no ChangeSet. The Document role reads evidence when the requester references an existing import.
-
-Regenerate Mermaid for the compiled product graph without invoking tools or writing data.
-
-```powershell
-uv run --locked python -c "from specsync.agents.product_graph import build_product_graph; print(build_product_graph(None).compile().get_graph().draw_mermaid())"
-```
+Supported operations include lookup, product or variant rename, product description update, and variant color update. The application checks that the inferred target and proposed value are grounded in the instruction. An ambiguous target requires a selection from the saved candidates. LangGraph checkpoints the proposal and its interrupt, then the Worker creates the ChangeSet on the business connection. A later resume reads the business status, including a proposal recovered from an acknowledged task result. [Intent and graph](../backend/specsync/agents/product_graph.py#L135) · [ChangeSet reconciliation](../backend/specsync/agents/product_graph.py#L296) · [Product workflow tests](../tests/test_langgraph_product.py)
 
 ## Workflow B · Multi-supplier sourcing
 
@@ -85,10 +112,73 @@ flowchart TD
     Review -->|Owner approval API| Outbound["Approved mock reply"]
 ```
 
-`Send` creates one observation branch per selected supplier. Each branch opens a separate read session and returns a typed observation. The reducer joins observations by supplier ID. Worker-side reconciliation checks current consent and the inquiry's stable business identity before it records mock outbound messages. A mock reply or the next due supplier deadline wakes the existing task. Supplier results can include quote replies, timeouts, failures and missing consent. Communication prepares the customer response and the owner approval endpoint records the final mock send.
+`Send` creates one read branch per selected supplier. The reducer joins observations by supplier ID. Worker-side reconciliation checks current consent and the inquiry's stable business identity before recording mock outbound messages. A correlated reply or the next supplier deadline wakes the existing task. Supplier outcomes preserve replies, timeouts, failures, and missing consent. The Owner's separate approval action records mock customer delivery. [Graph and waits](../backend/specsync/agents/sourcing_graph.py#L121) · [Reconciliation](../backend/specsync/agents/sourcing_tools.py#L157) · [Partial results and replay tests](../tests/test_langgraph_sourcing.py)
 
-Regenerate Mermaid for the compiled sourcing graph without invoking tools or writing data.
+## Workflow C · Gmail and public sourcing
+
+```mermaid
+flowchart TD
+    Intake["Authorized Gmail sync · read-only scope"] --> Store["Deduplicate eligible mail and save an inquiry"]
+    Store --> Query{"Recognized product query and automatic sourcing enabled?"}
+    Query -->|Yes| Bind["Orchestrator binds the inquiry"]
+    Query -->|No| Review(["Owner confirms a public product description"])
+    Review --> Bind
+    Bind --> Catalog["Catalog checks exact active names and verified style codes"]
+    Catalog -->|Internal match| Draft["Communication prepares a reply"]
+    Catalog -->|No internal match| Config{"Public web search configured?"}
+    Config -->|Yes| Web["Sourcing calls OpenAI web search with the product query"]
+    Config -->|No| Unavailable["Record web search unavailable"]
+    Web -->|Sources or empty result| Draft
+    Unavailable --> Draft
+    Draft --> Pending[("Save research and a reply pending review")]
+```
+
+The pilot can import a labeled first message and eligible follow-ups from the same sender on a tracked thread. A qualifying budget reply may reuse an earlier product description. The web adapter receives the public product query. Email bodies, attachments, and budget comparisons stay within the application. Transient search failures enter the Worker retry policy. A successful graph execution means it saved the draft with communication status `pending_review`. The Gmail scope remains read-only. [Gmail sync](../backend/specsync/agents/gmail_api.py#L296) · [Automatic task eligibility](../backend/specsync/agents/gmail_sourcing_intake.py#L187) · [Catalog-first graph](../backend/specsync/agents/public_sourcing_graph.py#L190) · [Gmail sourcing tests](../tests/test_gmail_public_sourcing.py)
+
+## Checkpoints, recovery, and observability
+
+```mermaid
+flowchart TD
+    Task["Due task"] --> Lease["Claim lease and validate active membership"]
+    Lease --> Step["Execute a node or baseline step"]
+    Step -.->|LangGraph progression| GraphState[("Checkpoint state on its own connection")]
+    GraphState -->|Valid resume or unfinished execution| Step
+    Step -->|Business result| Fence{"Lease and authority still valid?"}
+    Fence -->|Yes| Write[("Commit business effects and task status together")]
+    Fence -->|No| Block(["Reject the write"])
+    Step -->|Retryable error within limits| Retry["Backoff and requeue"]
+    Retry --> Task
+    Step -->|Terminal failure| Fail["Owner can request Doctor diagnosis"]
+    Fail -->|Eligible failure and retry requested| Once["Requeue once through Doctor"]
+    Once --> Task
+    Fail -->|Conditions unmet| Escalate(["Report the outcome for review"])
+    Step -.-> Events[("Ordered node, tool, model, and handoff events")]
+    Write -.-> Events
+    Events --> Workshop["Agent Workshop · live events and replay"]
+```
+
+LangGraph checkpoints are keyed by company, task, and versioned workflow. A PostgreSQL advisory lock serializes advancement of a graph thread. Business changes and task status commit in one separate transaction after the Worker rechecks its lease and the requester's membership. A restart can encounter a graph checkpoint ahead of the business write. The Worker reconciles the plan with committed records and uses stable business identities during replay. [Graph state and resume](../backend/specsync/agents/graph_runtime.py#L106) · [Worker transaction](../backend/specsync/agents/runtime.py#L423) · [Checkpoint recovery test](../tests/test_langgraph_product.py#L108)
+
+The Workshop reads ordered events over authenticated SSE and can replay saved history. Node completion reports execution progress. Catalog publication and mock delivery are confirmed through their business records. Doctor is a separate owner-initiated task with a bounded recovery policy. [Workshop events](../backend/specsync/agents/workshop_api.py#L252) · [Doctor](../backend/specsync/agents/doctor.py#L39) · [Runtime tests](../tests/test_langgraph_runtime.py)
+
+See the [agent runtime guide](agent-runtime.md) for setup and task controls, the [Workshop guide](agent-workshop.md) for trace interpretation, and the [engine comparison](langgraph-comparison.md) for benchmark methodology and trade-offs.
+
+## Inspect compiled graphs
+
+Run from the repository root in PowerShell. The placeholder context is for compiling and rendering the graph definitions.
 
 ```powershell
-uv run --locked python -c "from specsync.agents.sourcing_graph import build_sourcing_graph; print(build_sourcing_graph(None).compile().get_graph().draw_mermaid())"
+@'
+from specsync.agents.contracts import AgentContext
+from specsync.agents.product_graph import build_product_graph
+from specsync.agents.public_sourcing_graph import _build_graph as build_public_graph
+from specsync.agents.sourcing_graph import build_sourcing_graph
+
+context = AgentContext(
+    db=None, storage=None, actor=None, task=None, role="orchestrator",
+    provider=None, reserve=lambda *_: None, traces=[],
+)
+for build in (build_product_graph, build_sourcing_graph, build_public_graph):
+    print(build(context).compile().get_graph().draw_mermaid())
+'@ | uv run --locked python -
 ```

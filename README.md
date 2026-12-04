@@ -2,6 +2,37 @@
 
 SpecSync is a company-scoped apparel catalog and supplier-document intake application. The React and TypeScript workspace connects to a FastAPI modular monolith and a separate PostgreSQL-backed worker. See the [Web workspace and demo guide](docs/web-sprint2.md) and [document parsing and candidate matching](docs/document-import.md).
 
+## Agentic workflow system
+
+SpecSync assigns each request to a workflow and runs the required agent roles in a PostgreSQL-backed worker. FastAPI records the task and its execution engine. LangGraph manages conditional routing, human interrupts, and parallel supplier checks. The baseline Python dispatcher handles file intake and diagnostics.
+
+```mermaid
+flowchart LR
+    Input["File, catalog request, or inquiry"] --> API["FastAPI"]
+    API --> Queue[("PostgreSQL tasks")]
+    Queue --> Worker["Worker"]
+    Worker --> Baseline["Baseline steps"]
+    Worker --> Graph["LangGraph StateGraph"]
+    Baseline --> Tools["Role-scoped backend tools"]
+    Graph --> Tools
+    Graph -.-> Checkpoint[("Graph checkpoints")]
+    Tools --> Result["Evidence, results, and proposals"]
+    Result -->|Lookup or reply draft| Workspace["Workspace"]
+    Result -->|Product change set| Review["Human review and catalog publication"]
+    Worker -.-> Workshop["Agent Workshop event stream and replay"]
+```
+
+| Workflow | Engine | Outcome |
+| --- | --- | --- |
+| Supplier-file intake | Baseline | Parse the preserved original, surface field evidence and catalog candidates, and prepare a change set after explicit draft selection. |
+| Natural-language product management | LangGraph | Return a lookup or prepare an edit. Ambiguous matches pause for a user selection. Authorized reviewers publish through the review API. |
+| Gmail public sourcing | LangGraph | Check the company catalog first. On a miss, configured web search receives the public product query. The read-only Gmail pilot saves a reply draft for review. |
+| Multi-supplier sourcing | LangGraph | Fan out across selected mock suppliers with `Send`, collect replies and timeouts, and stage a response for owner approval. |
+
+The seven roles share a registry of typed, role-scoped tools. Models interpret requests or use the configured web-search capability. The worker rechecks membership and its lease before committing business effects and task state. LangGraph checkpoints persist workflow progress separately, so recovery reconciles the saved plan with authoritative business records.
+
+Read the [system design and workflow diagrams](docs/langgraph-agent-graph.md), [architecture decision](docs/adr/0001-langgraph-agent-orchestration.md), and [engine comparison](docs/langgraph-comparison.md). The [runtime tests](tests/test_langgraph_runtime.py) and [Workshop tests](tests/test_agent_workshop.py) cover resume and event behavior.
+
 ## Run locally on Windows
 
 Run from the repository root in PowerShell 7. The scripts use PostgreSQL 17 utilities and `uv` to provision a loopback database on port 55432. Database files, original uploads, and caches live under `.local`. The virtual environment lives under `.venv`.
@@ -49,7 +80,7 @@ Follow the [isolated Excel demo](docs/web-sprint2.md#isolated-excel-demo) to exe
 
 Use the [M2 local supplier pilot](docs/m2-pilot.md) to evaluate approved supplier samples on loopback. It opens as one configured local workspace owner. Use the standard signed-in workspace with individual memberships to test employee and reviewer permissions.
 
-New natural-language catalog and mock sourcing tasks run on LangGraph with PostgreSQL checkpoints. Review and publication use the existing authorization and version checks. The [agent runtime guide](docs/agent-runtime.md) covers task submission, baseline selection, and provider configuration. See the [workflow diagrams](docs/langgraph-agent-graph.md), [measured comparison](docs/langgraph-comparison.md), and [architecture decision](docs/adr/0001-langgraph-agent-orchestration.md).
+The [agent runtime guide](docs/agent-runtime.md) covers task submission, baseline selection, and provider configuration.
 
 The [Communications pilot](docs/development-operations.md#communications-pilot) runs customer inquiries through the sourcing workflow. The local Windows pilot supports [read-only Gmail trial authorization](docs/development-operations.md#connect-a-gmail-test-mailbox), tracks replies to labeled inquiries, and checks the company catalog before [Agent web search](docs/development-operations.md#run-agent-web-search). Reply drafts stay in Owner review.
 
